@@ -18,14 +18,18 @@ const app = express();
 app.set('etag', false);
 
 // Middleware
-app.use(cors({ origin: true, credentials: true }));
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+app.use(cors({ origin: FRONTEND_URL, credentials: true }));
+console.log(`CORS allowed origin: ${FRONTEND_URL}`);
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan('dev'));
 
 // API routes
+// Always enable quiz routes and health check (they don't require DB)
+app.use('/api/quiz', quizRoutes);
+// Mount DB-backed routes as well — handlers will return 503 if DB isn't ready
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/quiz', quizRoutes);
 app.use('/api/resume', resumeRoutes);
 
 // Health check
@@ -33,17 +37,20 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'AI Career Accelerator API running' });
 });
 
-// Connect DB and start server
+// Connect DB and start server. If DB fails, start server with auth/history routes disabled.
 const PORT = process.env.PORT || 5000;
 
-// Start server even if MongoDB fails (quiz questions come from Gemini, not DB)
+// Track DB connection state on the app so routes can check it
+app.locals.dbConnected = false;
+
 connectDb()
   .then(() => {
+    app.locals.dbConnected = true;
     startServer();
   })
   .catch((err) => {
     console.error('Failed to connect to MongoDB:', err.message);
-    console.warn('⚠️  Server starting without MongoDB - quiz generation will work, but auth/history features may not work');
+    console.warn('⚠️  Starting server without MongoDB — auth/history routes will return 503');
     startServer();
   });
 
@@ -51,6 +58,7 @@ function startServer() {
   app.listen(PORT, () => {
     console.log(`✅ Server running on port ${PORT}`);
     console.log(`📝 Quiz questions are fetched directly from Gemini API`);
+    if (!app.locals.dbConnected) console.log('⚠️  MongoDB not connected — auth and history routes will return 503');
   });
 }
 

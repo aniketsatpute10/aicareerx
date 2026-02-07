@@ -5,6 +5,15 @@ exports.getOverview = async (req, res) => {
   try {
     const { role } = req.query;
 
+    // If MongoDB is not connected, return empty dashboard with defaults
+    if (!req.app.locals.dbConnected) {
+      console.warn('Dashboard requested but MongoDB not connected - returning default data');
+      return res.json({
+        skills: [],
+        recentQuizAttempts: []
+      });
+    }
+
     const filter = role && role !== 'all' ? { role } : {};
     const skills = await Skill.find(filter).sort({ popularityScore: -1 }).limit(12);
 
@@ -15,7 +24,7 @@ exports.getOverview = async (req, res) => {
       recentQuizAttempts: attempts
     });
   } catch (err) {
-    console.error(err);
+    console.error('Dashboard error:', err);
     res.status(500).json({ message: 'Failed to fetch dashboard data' });
   }
 };

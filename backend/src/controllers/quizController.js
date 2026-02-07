@@ -17,10 +17,19 @@ exports.getQuestions = async (req, res) => {
       return res.status(400).json({ message: 'Role and difficulty are required' });
     }
 
+    // Check if Gemini API key is configured
+    if (!process.env.GEMINI_API_KEY) {
+      console.error('GEMINI_API_KEY not set in environment');
+      return res.status(503).json({ 
+        message: 'Gemini API not configured',
+        error: 'GEMINI_API_KEY environment variable is missing'
+      });
+    }
+
     // Use provided skill or derive a default from role
     const skillToUse = skill || (role === 'frontend' ? 'JavaScript' : role === 'backend' ? 'Node.js' : role === 'data' ? 'Python' : role === 'cybersecurity' ? 'Network Security' : role === 'fullstack' ? 'MERN Stack' : 'General');
 
-    const desired = Number(limit);
+    const desired = Number(limit) || 10;
     console.log(`Fetching ${desired} questions directly from Gemini API for ${role}/${difficulty}/${skillToUse}`);
 
     const { questions: generated, usedAI, reason } = await generateQuizQuestions({
@@ -30,7 +39,10 @@ exports.getQuestions = async (req, res) => {
       count: desired
     });
 
+    console.log(`Gemini response - usedAI: ${usedAI}, questions: ${generated?.length || 0}, reason: ${reason}`);
+
     if (!usedAI) {
+      console.error('Gemini API not used:', reason);
       return res.status(503).json({ 
         message: 'Gemini API not configured',
         error: reason || 'GEMINI_API_KEY not set or package not installed'
@@ -38,6 +50,7 @@ exports.getQuestions = async (req, res) => {
     }
 
     if (generated.length === 0) {
+      console.error('No questions generated:', reason);
       return res.status(503).json({ 
         message: 'Failed to generate questions',
         error: reason || 'Gemini API returned no usable questions'
